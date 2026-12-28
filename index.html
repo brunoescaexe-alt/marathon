@@ -568,6 +568,7 @@ function errMsg(){return ""}
 function cardHtml(t){
  var p=D[t[0]],x=p.v[t[1]];
  var h='<div class="top" style="margin:8px 0">'+(p.i?'<img class="ph" style="width:72px;height:72px" src="'+p.i+'" alt="">':'<div class="ph" style="display:flex;align-items:center;justify-content:center;font-size:28px">👟</div>')+'<div style="flex:1"><b>'+esc(p.m)+'</b><div class="mut">'+esc(p.b)+(x.k?' · '+esc(x.k):'')+' · talle '+esc(x.z)+'</div><div><b>'+m(p.p)+'</b> <span class="mut">quedan '+x.q+'</span></div></div></div>';
+ h+='<div class="row" style="margin-bottom:8px"><button data-a="add" data-i="'+t[0]+'" data-j="'+t[1]+'">➕ Sumar al stock</button></div>';
  h+=x.q>0?'<div class="row"><button data-a="sell" data-i="'+t[0]+'" data-j="'+t[1]+'">Lo vendí</button><button class="g" data-a="x">No lo vendí</button></div>':'<p class="mut">No hay stock anotado de este par.</p><button class="g" data-a="x">Cerrar</button>';
  return h;
 }
@@ -581,10 +582,32 @@ function showScan(code,note){
  var close='<button class="g" data-a="x">Cerrar</button>',n=note?'<p class="mut">'+note+'</p>':'';
  if(!code){box.innerHTML='<b>No pude identificar la caja</b>'+(n||'<p class="mut">Acércate con buena luz, con la etiqueta enfocada y derecha, e intenta de nuevo.</p>')+close;return}
  var o="";D.forEach(function(p,i){if(p.arch)return;p.v.forEach(function(x,j){o+='<option value="'+i+','+j+'">'+esc(p.m)+(x.k?' · '+esc(x.k):'')+' · talle '+esc(x.z)+'</option>'})});
- if(!o){box.innerHTML='<b>Código '+esc(code)+'</b>'+n+'<p class="mut">Todavía no tienes zapatillas cargadas.</p>'+close;return}
- box.innerHTML='<b>Código nuevo</b>'+n+'<p class="mut">'+esc(code)+'. Elige a qué zapatilla corresponde. La app lo recordará la próxima vez.</p><select id="lv">'+o+'</select><div class="row" style="margin-top:8px"><button data-a="link">Guardar</button>'+close+'</div>';
+ var nuevo='<p><b>Cargarla como par nuevo</b></p>'+[["nb","Marca"],["nm","Modelo"],["nk","Color"],["nz","Talle"],["nc","Costo (opcional)"],["np","Precio de venta (opcional)"]].map(function(a){return '<input id="'+a[0]+'" placeholder="'+a[1]+'" value="'+esc(ULT[a[0]]||"")+'" style="margin-bottom:6px">'}).join("")+'<div class="row"><button data-a="new">➕ Sumar al stock</button></div>';
+ if(!o){box.innerHTML='<b>Código '+esc(code)+'</b>'+n+nuevo+close;return}
+ box.innerHTML='<b>Código nuevo</b>'+n+'<p class="mut">'+esc(code)+'. Elige a qué zapatilla corresponde. La app lo recordará la próxima vez.</p><select id="lv">'+o+'</select><div class="row" style="margin-top:8px"><button data-a="link">Guardar</button></div>'+nuevo+close;
 }
-$("scb").onclick=function(){$("sci").click()};
+var ULT={};
+function vivo(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("sci").click();return}
+ if($("cam"))return;
+ var d=document.createElement("div"),st=null,fin=false;d.id="cam";
+ d.style.cssText="position:fixed;inset:0;z-index:999;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px 16px;gap:10px";
+ d.innerHTML='<video playsinline muted autoplay style="flex:1;min-height:0;width:100%;object-fit:contain"></video><div id="camm" style="text-align:center">Acercá el código de barras a la cámara</div><button id="camf">Elegir una foto</button><button class="g" id="camx">Cerrar</button>';
+ document.body.appendChild(d);
+ var v=d.querySelector("video"),cv=document.createElement("canvas");
+ function cerrar(){fin=true;if(st)st.getTracks().forEach(function(t){t.stop()});d.remove();document.removeEventListener("visibilitychange",oculto)}
+ function oculto(){if(document.hidden)cerrar()}
+ document.addEventListener("visibilitychange",oculto);
+ $("camx").onclick=cerrar;$("camf").onclick=function(){cerrar();$("sci").click()};
+ function leer(){if(fin)return;
+  if(!v.videoWidth){setTimeout(leer,300);return}
+  cv.width=v.videoWidth;cv.height=v.videoHeight;cv.getContext("2d").drawImage(v,0,0);
+  cv.toBlob(function(b){decodeImg(b).catch(function(){return null}).then(function(c){if(fin)return;
+   if(c){cerrar();if(navigator.vibrate)navigator.vibrate(80);$("sci").onchange({target:{files:[b],value:""}})}else setTimeout(leer,350)})},"image/jpeg",0.92)}
+ navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(s){
+  if(fin){s.getTracks().forEach(function(t){t.stop()});return}st=s;v.srcObject=s;v.play();leer()
+ }).catch(function(){$("camm").textContent="No pude abrir la cámara. Permitila en los ajustes del navegador o elegí una foto."})}
+$("scb").onclick=vivo;
 $("sci").onchange=function(e){
  var f=e.target.files[0];if(!f)return;e.target.value="";
  var box=$("scc");box.classList.remove("hide");box.innerHTML='<p class="mut">Leyendo el código de barras…</p>';
@@ -604,6 +627,17 @@ $("sci").onchange=function(e){
 };
 $("scc").onclick=function(e){var b=e.target.closest("button");if(!b)return;var a=b.dataset.a;
  if(a==="x"){this.classList.add("hide");this.innerHTML="";return}
+ function listo(p,x){save();render();$("scc").innerHTML='<b>✅ Sumado</b><p>'+esc(p.m)+' · talle '+esc(x.z)+'. Ahora hay '+x.q+'.</p><div class="row"><button data-a="next">Escanear otra</button><button class="g" data-a="x">Cerrar</button></div>'}
+ if(a==="next"){vivo();return}
+ if(a==="add"){var P=D[+b.dataset.i],X=P.v[+b.dataset.j];X.q++;if(SC&&X.e!==SC){X.f=X.f||[];if(X.f.indexOf(SC)<0)X.f.push(SC)}listo(P,X);return}
+ if(a==="new"){var g=function(i){return $(i).value.trim()},num=function(i){return parseFloat(g(i).replace(",","."))||0},low=function(s){return String(s||"").trim().toLowerCase()};
+  if(!g("nm")||!g("nz")){alert("Poné al menos el modelo y el talle.");return}
+  ULT={nb:g("nb"),nm:g("nm"),nk:g("nk"),nc:g("nc"),np:g("np")};
+  var p=D.filter(function(q){return !q.arch&&low(q.m)===low(ULT.nm)&&low(q.b)===low(ULT.nb)})[0];
+  if(!p){p={id:nid(),m:ULT.nm,b:ULT.nb,c:num("nc"),p:num("np"),g:"",i:null,v:[]};D.push(p)}
+  var x=p.v.filter(function(y){return low(y.z)===low(g("nz"))&&low(y.k)===low(ULT.nk)})[0];
+  if(!x){x={z:g("nz"),k:ULT.nk,q:0,s:0,e:SC};p.v.push(x)}else if(!x.e)x.e=SC;else if(x.e!==SC){x.f=x.f||[];if(x.f.indexOf(SC)<0)x.f.push(SC)}
+  x.q++;listo(p,x);return}
  if(a==="sell"){var self=this,ii=+b.dataset.i,jj=+b.dataset.j;if(D[ii].v[jj].q>0){askPay(function(pay){var pp=D[ii],y=pp.v[jj];if(!(y.q>0))return;y.q--;y.s=(y.s||0)+1;y.r=r2((y.r||0)+nowPaid(pay.pays));logSale(pp,y,pp.p,pay);if(SC&&y.e!==SC){y.f=y.f||[];if(y.f.indexOf(SC)<0)y.f.push(SC)}save();render();self.innerHTML='<b>✅ Vendido</b><p class="mut">'+esc(paySum(pay.pays))+(pay.cl?' · '+esc(pay.cl):'')+'. Quedan '+y.q+' de ese par.</p><button class="g" data-a="x">Cerrar</button>'},pp.p)}return}
  if(a==="link"){var v=$("lv").value.split(","),z=D[+v[0]].v[+v[1]];if(!z.e)z.e=SC;else{z.f=z.f||[];if(z.f.indexOf(SC)<0)z.f.push(SC)}save();render();showCards([[+v[0],+v[1]]],SC,null)}
 };
