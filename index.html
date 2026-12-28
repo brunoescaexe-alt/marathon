@@ -582,11 +582,26 @@ function showScan(code,note){
  var close='<button class="g" data-a="x">Cerrar</button>',n=note?'<p class="mut">'+note+'</p>':'';
  if(!code){box.innerHTML='<b>No pude identificar la caja</b>'+(n||'<p class="mut">Acércate con buena luz, con la etiqueta enfocada y derecha, e intenta de nuevo.</p>')+close;return}
  var o="";D.forEach(function(p,i){if(p.arch)return;p.v.forEach(function(x,j){o+='<option value="'+i+','+j+'">'+esc(p.m)+(x.k?' · '+esc(x.k):'')+' · talle '+esc(x.z)+'</option>'})});
- var nuevo='<p><b>Cargarla como par nuevo</b></p>'+[["nb","Marca"],["nm","Modelo"],["nk","Color"],["nz","Talle"],["nc","Costo (opcional)"],["np","Precio de venta (opcional)"]].map(function(a){return '<input id="'+a[0]+'" placeholder="'+a[1]+'" value="'+esc(ULT[a[0]]||"")+'" style="margin-bottom:6px">'}).join("")+'<div class="row"><button data-a="new">➕ Sumar al stock</button></div>';
+ var nuevo='<p><b>Cargarla como par nuevo</b></p><p class="mut" id="ocrm"></p>'+[["nb","Marca"],["nm","Modelo"],["nk","Color"],["nz","Talle"],["nc","Costo (opcional)"],["np","Precio de venta (opcional)"]].map(function(a){return '<input id="'+a[0]+'" placeholder="'+a[1]+'" value="'+esc(ULT[a[0]]||"")+'" style="margin-bottom:6px">'}).join("")+'<div class="row"><button data-a="new">➕ Sumar al stock</button></div>';
  if(!o){box.innerHTML='<b>Código '+esc(code)+'</b>'+n+nuevo+close;return}
  box.innerHTML='<b>Código nuevo</b>'+n+'<p class="mut">'+esc(code)+'. Elige a qué zapatilla corresponde. La app lo recordará la próxima vez.</p><select id="lv">'+o+'</select><div class="row" style="margin-top:8px"><button data-a="link">Guardar</button></div>'+nuevo+close;
 }
-var ULT={};
+var ULT={},FOTO=null;
+function etiqueta(txt){
+ var L=txt.split("\n").map(function(s){return s.replace(/[|_\[\]{}]/g," ").replace(/\s+/g," ").trim()}).filter(Boolean),T=L.join("\n"),r={nb:"",nm:"",nk:"",nz:""};
+ [["Nike",/nike/i],["Puma",/puma/i],["Adidas",/adidas|sportswear/i],["Reebok",/ree?b[o0]k/i],["Asics",/asics|GT-?\d{4}/i],["Fila",/\bfila\b/i],["New Balance",/new ?balance/i],["John Foos",/john ?f/i],["Rider",/rider|grendene/i],["Topper",/topper|tie break/i]].some(function(b){if(b[1].test(T)){r.nb=b[0];return true}});
+ var m=T.match(/\bAR[ :]*([2-4]\d([.,]5)?)\b/)||T.match(/TALLE[ :]*(?:AR)?[ :]*([2-4]\d([.,]5)?)\b/i);
+ if(m)r.nz=m[1].replace(",",".");
+ var C=/(black|white|blanco|negro|rosa|pink|blue|azul|gray|grey|gris|green|verde|red|rojo|chalk|silver|cobalt|golden|beige|navy)/i;
+ L.some(function(l){if(C.test(l)&&!/trademark|logo/i.test(l)){r.nk=l.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g,"").replace(/^[A-Z]{2}\d{3} /,"");return true}});
+ var X=/trademark|logo|made in|hecho|fabric|\.com|industria|comfort|foam/i,K=/(nike|puma|reebok|fila|rider|ferrari|bmw|energen|chill|smash|break|promina|recovery|GT-?\d{4}|totally|barreda|court|prime)/i;
+ L.some(function(l){if(K.test(l)&&!X.test(l)&&l!==r.nk&&l.replace(/[^A-Za-z]/g,"").length>5&&!/^puma (white|black)/i.test(l)){r.nm=l.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9+.)]+$/g,"");return true}});
+ return r}
+function leerEtiqueta(){var f=FOTO;if(!f||!$("nb"))return;var av=$("ocrm");av.textContent="⏳ Leyendo la etiqueta…";
+ ["nb","nm","nk","nz"].forEach(function(i){$(i).value=""});
+ new Promise(function(ok,no){if(window.Tesseract)return ok();var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=ok;s.onerror=no;document.head.appendChild(s)})
+ .then(function(){return Tesseract.recognize(f,"eng")}).then(function(x){if(f!==FOTO||!$("ocrm"))return;var r=etiqueta(x.data.text);for(var i in r)if(r[i]&&!$(i).value)$(i).value=r[i];$("ocrm").textContent="Revisá los datos y completá lo que falte antes de sumar."})
+ .catch(function(){if($("ocrm"))$("ocrm").textContent="No pude leer la etiqueta. Completá a mano."})}
 function vivo(){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("sci").click();return}
  if($("cam"))return;
@@ -617,7 +632,7 @@ $("sci").onchange=function(e){
   if(hit.length){showCards(hit,code,null);return}
   box.innerHTML='<p class="mut">Buscando…</p>';
   readLabel(f).then(function(lab){
-   if(!lab||typeof lab!=="object"||Array.isArray(lab)){showScan(code,errMsg());return}
+   if(!lab||typeof lab!=="object"||Array.isArray(lab)){showScan(code,errMsg());FOTO=f;leerEtiqueta();return}
    var bc=code||digits(lab.codigo);if(bc.length<8)bc=code;
    var fnd=matchLabel(lab);
    if(fnd.length){showCards(fnd.slice(0,8),bc,lab);return}
